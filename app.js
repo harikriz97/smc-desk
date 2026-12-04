@@ -1,6 +1,6 @@
 // SMC Desk - read-only dashboard. Talks only to the local server (/api/...).
 const IST_OFF = 19800;                       // chart axis shows IST
-const STEP_NAMES = ["4H sweep", "OB touch", "5M close", "1M entry"];
+const STEP_NAMES = ["4H sweep", "15M OB valid", "OB touch", "1M CISD entry"];
 const TF_SEC = { M1: 60, M5: 300, M15: 900, H1: 3600, H4: 14400 };
 
 let state = { overview: null, filter: "all" };
@@ -173,7 +173,7 @@ function card(s, now, i, enter) {
   const ncls = news ? (news.imp === 2 ? "n-hi" : "n-md") : "";
   let body = "";
   if (s.active) {
-    const stage = s.step >= 5 ? "Done" : step >= 4 ? "Entry placed" : `Next: ${STEP_NAMES[step]}`;
+    const stage = s.step >= 5 ? "Done" : step >= 4 ? "In trade" : `Next: ${STEP_NAMES[step]}`;
     body += `<div class="trk">${tracker(step)}<span class="stage">${stage}</span></div>
       <div class="meta"><span>Sweep <b class="num">${fmtIST(s.sweep + 60)}</b></span><span>Level <b class="num">${px(s.level, s.digits)}</b></span></div>`;
     if (s.ep > 0 && s.es >= 1)
@@ -375,7 +375,7 @@ function renderDetailInfo(sym) {
     <span class="small num">spread ${s.spread ?? "–"}</span>`;
 
   if (!s.active) {
-    $("#setup").innerHTML = `<div class="small">No live setup. Waiting for a 1M close beyond the previous 4H high / low.</div>`;
+    $("#setup").innerHTML = `<div class="small">No live setup. Waiting for a 1M close beyond the previous 4H high / low, then a valid 15M OB (R1/R2), OB touch within 12h and a 1M CISD entry (SL beyond the CISD swing, 1:2).</div>`;
   } else {
     const st = Math.min(s.step, 4);
     const items = STEP_NAMES.map((n, i) => {
