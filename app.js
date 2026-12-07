@@ -1,6 +1,6 @@
 // SMC Desk - read-only dashboard. Talks only to the local server (/api/...).
 const IST_OFF = 19800;                       // chart axis shows IST
-const STEP_NAMES = ["4H sweep", "Valid OB (4H–1M)", "Touch + close back out", "1M CISD entry"];
+const STEP_NAMES = ["4H sweep", "Valid OB (4H–1M)", "Touch + close back out", "1M MSS entry"];
 const TF_SEC = { M1: 60, M5: 300, M15: 900, H1: 3600, H4: 14400 };
 
 let state = { overview: null, filter: "all" };
@@ -375,7 +375,7 @@ function renderDetailInfo(sym) {
     <span class="small num">spread ${s.spread ?? "–"}</span>`;
 
   if (!s.active) {
-    $("#setup").innerHTML = `<div class="small">No live setup. Waiting for a 1M close beyond the previous 4H high / low, then a valid 15M OB (R1/R2), OB touch within 12h and a 1M CISD entry (SL beyond the CISD swing, 1:2).</div>`;
+    $("#setup").innerHTML = `<div class="small">No live setup. Waiting for a 1M close beyond the previous 4H high / low, then a valid OB (4H–1M), first touch, a 5M/3M/1M candle closing back out of the OB, then a 1M MSS entry (close beyond the last 1M swing; SL swing, 1:2).</div>`;
   } else {
     const st = Math.min(s.step, 4);
     const items = STEP_NAMES.map((n, i) => {
