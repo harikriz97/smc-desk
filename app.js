@@ -161,7 +161,7 @@ function newsChip(n, now) {
   if (!n) return "";
   const soon = n.t - now < 1800 && n.t >= now;
   return `<div class="news ${n.imp === 2 ? "hi" : "md"} ${soon ? "soon" : ""}"><span class="nd"></span>
-    <span class="txt">${esc(n.cur)} ${esc(n.name)}</span><span class="when num">${fmtIST(n.t)} · ${until(n.t, now)}</span></div>`;
+    <span class="txt">${esc(n.cur)} ${esc(n.name)}${n.f || n.p ? `<br><small class="num">Forecast ${esc(n.f || "–")} · Previous ${esc(n.p || "–")}</small>` : ""}</span><span class="when num">${fmtIST(n.t)} · ${until(n.t, now)}</span></div>`;
 }
 
 // compact card: one line for idle pairs, three for live setups; border colour = upcoming news (red / orange)
@@ -169,7 +169,7 @@ function card(s, now, i, enter) {
   const info = setupInfo(s);
   const step = s.active ? Math.min(s.step, 4) : 0;
   const nn = nextNews(s, now);
-  const news = nn && nn.t - now < 6 * 3600 ? nn : null;
+  const news = nn && nn.t - now <= 1800 ? nn : null;   // user 7 Dec: colour only from 30 min before (red / orange), details inside
   const ncls = news ? (news.imp === 2 ? "n-hi" : "n-md") : "";
   let body = "";
   if (s.active) {
@@ -190,7 +190,7 @@ function card(s, now, i, enter) {
       <span class="right"><span class="price num"></span><span class="chg num"></span></span></div>
     ${body}
     ${trade ? `<div class="row">${trade}</div>` : ""}
-    ${news ? newsChip(news, now) : ""}
+    ${news ? `<div class="news ${news.imp === 2 ? "hi" : "md"} soon"><span class="nd"></span><span class="txt">${news.imp === 2 ? "Red" : "Orange"} news</span><span class="when num">${fmtIST(news.t)} · ${until(news.t, now)}</span></div>` : ""}
   </a>`;
 }
 
@@ -487,7 +487,7 @@ function renderNews(first) {
   }));
   const list = [...map.values()].filter((n) => n.t >= now - 3600).sort((a, b) => a.t - b.t);
   $("#view").innerHTML = `<div class="${first ? "page" : ""}">
-    <div class="bar"><span class="small">Red / orange news for the watched pairs · next 24 h · MT5 calendar</span>
+    <div class="bar"><span class="small">Red / orange news for the watched pairs · next 24 h · ForexFactory calendar</span>
       <span class="spacer"></span><span class="clock num">${fmtIST(now, true)} IST</span></div>
     ${list.length ? `<div class="nlist">${list.map((n) => {
       const soon = n.t >= now && n.t - now < 1800;
