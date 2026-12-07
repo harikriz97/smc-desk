@@ -1,6 +1,6 @@
 // SMC Desk - read-only dashboard. Talks only to the local server (/api/...).
 const IST_OFF = 19800;                       // chart axis shows IST
-const STEP_NAMES = ["4H sweep", "15M OB valid", "OB touch", "1M CISD entry"];
+const STEP_NAMES = ["4H sweep", "Valid OB (4H–1M)", "Touch + close back out", "1M CISD entry"];
 const TF_SEC = { M1: 60, M5: 300, M15: 900, H1: 3600, H4: 14400 };
 
 let state = { overview: null, filter: "all" };
@@ -342,7 +342,7 @@ function overlays(ctx, s) {
   if (ctx.prev4h) { add(ctx.prev4h.high, "#64748b", "prev 4H H", 1); add(ctx.prev4h.low, "#64748b", "prev 4H L", 1); }
   if (!s || !s.active) { ctx.series.setMarkers([]); return; }
   const bull = s.dir === 1, c = bull ? "#22c55e" : "#f43f5e";
-  if (s.ob) { add(s.ob.top, "#818cf8", "15M OB", 0, 2); add(s.ob.bot, "#818cf8", "", 0, 2); }
+  if (s.ob) { add(s.ob.top, "#818cf8", (s.ob.tf || "15M") + " OB", 0, 2); add(s.ob.bot, "#818cf8", "", 0, 2); }
   if (s.ob1) { add(s.ob1.p1, "#c084fc", "1M OB", 2); add(s.ob1.p2, "#c084fc", "", 2); }
   if (s.ep > 0 && s.es >= 1) { add(s.ep, "#eef0f6", "ENTRY", 0, 2); add(s.sl, "#f43f5e", "SL", 0, 2); add(s.tp, "#22c55e", "TP", 0, 2); }
   const step = TF_SEC[ctx.tf];

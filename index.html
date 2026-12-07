@@ -23,7 +23,7 @@
     <div class="sp-inner">
       <svg id="spChart" viewBox="0 0 290 200" aria-hidden="true"></svg>
       <h1 class="sp-brand"><span>FIFTO</span> SMC</h1>
-      <p class="sp-sub">4H Sweep <i>›</i> 15M OB <i>›</i> Touch <i>›</i> 1M CISD</p>
+      <p class="sp-sub">4H Sweep <i>›</i> OB 4H–1M <i>›</i> Touch + close-out <i>›</i> 1M CISD</p>
     </div>
   </div>
   <script>
@@ -36,7 +36,7 @@
         [120,110,88,84,113],[140,88,63,50,91],[160,63,80,58,84],[180,80,99,76,104],[200,99,95,93,106],
         [220,95,128,93,133],[240,128,150,125,156],[260,150,171,146,178]];
       var s = '<line class="sp-lvl" x1="6" y1="70" x2="286" y2="70"/><text class="sp-t" x="8" y="64">PREV 4H HIGH</text>' +
-              '<rect class="sp-ob" x="72" y="96" width="212" height="22" rx="3"/><text class="sp-t sp-obt" x="74" y="130">15M OB</text>';
+              '<rect class="sp-ob" x="72" y="96" width="212" height="22" rx="3"/><text class="sp-t sp-obt" x="74" y="130">OB</text>';
       C.forEach(function (c, i) {
         var up = c[2] < c[1], top = Math.min(c[1], c[2]), h = Math.max(2, Math.abs(c[2] - c[1]));
         s += '<g class="sp-c ' + (up ? "u" : "d") + '" style="animation-delay:' + (0.15 + i * 0.14).toFixed(2) + 's">' +
