@@ -1,6 +1,6 @@
 // SMC Desk - read-only dashboard. Talks only to the local server (/api/...).
 const IST_OFF = 19800;                       // chart axis shows IST
-const STEP_NAMES = ["4H sweep", "Valid OB (4H–1M)", "Touch → limit at OB 50%", "Filled · SL OB+2p (min 5p) · TP 1:2"];
+const STEP_NAMES = ["4H sweep (07:30/11:30/15:30/19:30)", "Valid OB (4H–3M)", "Touch → limit at OB 50%", "Filled · SL OB+2p (min 5p) · TP 1:2"];
 const TF_SEC = { M1: 60, M5: 300, M15: 900, H1: 3600, H4: 14400 };
 
 let state = { overview: null, filter: "all" };
@@ -375,7 +375,7 @@ function renderDetailInfo(sym) {
     <span class="small num">spread ${s.spread ?? "–"}</span>`;
 
   if (!s.active) {
-    $("#setup").innerHTML = `<div class="small">No live setup. Waiting for a 1M close beyond the previous 4H high / low, then a valid OB (4H–1M) and its first touch → LIMIT at the OB 50%. SL = OB extreme + 2 pips (min 5 pips from entry), TP 1:2, early exit if a 5M/3M/1M candle opens+closes beyond the OB. Orders go to FundingPips only; none within ±10 min of red news.</div>`;
+    $("#setup").innerHTML = `<div class="small">No live setup. Waiting for a 1M close beyond the previous 4H high / low by the 4H candle opening 07:30, 11:30, 15:30 or 19:30 IST, then a valid OB (4H–3M, no 1M; R1 must wick beyond, not equal) and its first touch → LIMIT at the OB 50%. SL = OB extreme + 2 pips (min 5 pips from entry), TP 1:2, early exit if a 5M/3M/1M candle opens+closes beyond the OB. Orders go to FundingPips only; none within ±10 min of red news.</div>`;
   } else {
     const st = Math.min(s.step, 4);
     const items = STEP_NAMES.map((n, i) => {
