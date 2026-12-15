@@ -502,3 +502,23 @@ td.r, th.r { text-align: right; }
   box-shadow: 0 0 0 1px rgba(251,191,36,.4), 0 0 16px -4px rgba(245,158,11,.7); animation: goldshine 3.5s linear infinite; }
 .res.sl { color: #fde047; background: rgba(250,204,21,.12); box-shadow: 0 0 0 1px rgba(250,204,21,.35), 0 0 14px -5px rgba(250,204,21,.6); }
 @media (prefers-reduced-motion: reduce) { .titem.tp::after, .titem.tp .ti-r b, .res.tp { animation: none; } }
+
+/* ============ user 15 Dec: live trades (running P/L) ============ */
+.live-tr { border-color: rgba(56, 189, 248, .35); box-shadow: 0 14px 40px -26px rgba(56, 189, 248, .8); }
+.live-tr h3 { display: flex; align-items: center; gap: 8px; }
+.live-tr h3 .small { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.ldot { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; animation: ping 1.6s infinite; box-shadow: 0 0 0 0 rgba(56,189,248,.6); }
+.ltr { display: block; text-decoration: none; color: inherit; padding: 12px 13px; border-radius: 14px; margin-top: 8px;
+  background: var(--glass); border: 1px solid var(--stroke); border-left: 3px solid var(--green); }
+.ltr.l { border-left-color: var(--red); }
+.lt-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lt-pl { margin-left: auto; font-size: 22px; font-weight: 700; letter-spacing: -.5px; transition: color .3s; }
+.lt-mid { display: flex; gap: 14px; margin: 6px 0 8px; } .lt-mid b { color: var(--text); }
+.lt-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font: 600 10.5px var(--mono); }
+.lt-bar .sl { color: var(--red-2); } .lt-bar .tp { color: #fbbf24; }
+.lt-track { position: relative; height: 8px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(244,63,94,.25), rgba(255,255,255,.05) 40%, rgba(255,255,255,.05) 60%, rgba(251,191,36,.25)); }
+.lt-track i { position: absolute; top: 0; bottom: 0; }
+.lt-e { width: 2px; margin-left: -1px; background: rgba(255,255,255,.55); }
+.lt-fill { border-radius: 6px; } .lt-fill.w { background: linear-gradient(90deg, #16a34a, #4ade80); } .lt-fill.l { background: linear-gradient(90deg, #f43f5e, #e11d48); }
+.lt-now { width: 12px; height: 12px; top: -2px !important; margin-left: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #38bdf8; transition: left .6s var(--ease); }

@@ -467,6 +467,24 @@ function curveSVG(pts, start) {
     <path d="${d} V${H} H${X(P[0][0]).toFixed(1)} Z" fill="url(#cg)"/>
     <path class="cline" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
 }
+// user 15 Dec: running P/L of every open paper trade - big number, R, and where price sits between SL and TP
+function liveTrades(open) {
+  if (!open.length) return "";
+  const tot = open.reduce((a, p) => a + (p.profit || 0), 0);
+  return `<div class="panel section live-tr"><h3><span class="ldot"></span>Live trades <span class="small">${open.length} open · total
+    <b class="num ${tot >= 0 ? "up" : "down"}">${money(tot)}</b></span></h3>${open.map((p) => {
+    const up = (p.profit || 0) >= 0, dg = p.digits ?? 5, pos = (p.pos ?? .5) * 100, ep = (p.epos ?? .33) * 100;   // server gives SL -> TP progress for both sides
+    return `<a class="ltr ${up ? "w" : "l"}" href="#/s/${encodeURIComponent(p.symbol)}">
+      <div class="lt-top"><b>${esc(p.symbol)}</b><span class="tag ${p.side === "BUY" ? "bull" : "bear"}">${p.side}</span>
+        <span class="small num">${esc(String(p.volume).replace(" paper", ""))} lot · since ${fmtIST(p.time)}</span>
+        <span class="lt-pl num ${up ? "up" : "down"}">${money(p.profit || 0)}</span></div>
+      <div class="lt-mid small num"><span>Entry ${px(p.open, dg)}</span><span>Now <b>${px(p.price, dg)}</b></span>
+        <span class="${up ? "up" : "down"}">${(p.R_now ?? 0) >= 0 ? "+" : ""}${(p.R_now ?? 0).toFixed(2)}R</span></div>
+      <div class="lt-bar"><span class="sl">SL ${px(p.sl, dg)}</span><div class="lt-track"><i class="lt-e" style="left:${ep}%"></i>
+        <i class="lt-fill ${up ? "w" : "l"}" style="left:${Math.min(ep, pos)}%;width:${Math.abs(pos - ep)}%"></i><i class="lt-now" style="left:${pos}%"></i></div>
+        <span class="tp">TP ${px(p.tp, dg)}</span></div></a>`;
+  }).join("")}</div>`;
+}
 // user 15 Dec: FundingPips-style drawdown WITH open-trade swings (worst price of every minute while trades are open)
 function ddPanel(dd) {
   if (!dd) return "";
@@ -532,6 +550,7 @@ async function showTrades(mine = () => true) {
     const m0 = (v) => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const tile = (lbl, val, sub, cls = "") => `<div class="ptile"><div class="lbl">${lbl}</div><div class="val num ${cls}">${val}</div><div class="sub">${sub}</div></div>`;
     keepScroll($("#tr"), `
+      ${liveTrades(d.open)}
       <div class="phero">
         <div class="ph-top"><div><div class="lbl">Paper account</div><div class="ph-bal num">${m0(f.balance)}</div>
           <div class="ph-sub"><span class="num ${f.net >= 0 ? "up" : "down"}">${money(f.net || 0)} (${(f.net_pct || 0) >= 0 ? "+" : ""}${(f.net_pct || 0).toFixed(2)}%)</span> since ${fmtIST(f.start_t, true).split(",")[0]} · start ${m0(f.start)}</div></div>
@@ -552,7 +571,6 @@ async function showTrades(mine = () => true) {
       </div>
       ${ddPanel(d.dd)}
       ${(f.days || []).length ? `<div class="panel section"><h3>Daily P/L</h3>${dayBars(f.days)}</div>` : ""}
-      ${openRows ? `<div class="panel section"><h3>Open positions</h3>${table(`<th>Opened IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">SL / TP</th><th class="r">P/L</th>`, openRows)}</div>` : ""}
       <div class="panel section"><h3>Today's trades</h3>${d.closed.length ? `<div class="tlist">${d.closed.map((t) => `
         <div class="titem ${t.profit >= 0 ? "w" : "l"} ${t.reason === "TP" ? "tp" : t.reason === "SL" ? "sl" : ""}"><div class="ti-l"><b>${esc(t.symbol)}</b><span class="tag ${t.side === "BUY" ? "bull" : "bear"}">${t.side}</span>
           <span class="small num">${fmtIST(t.open_time)} → ${fmtIST(t.close_time)}</span></div>
