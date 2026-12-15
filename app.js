@@ -184,7 +184,7 @@ function card(s, now, i, enter) {
   let trade = "";
   if (pos) trade = `<span class="tag info">${pos.side} ${pos.volume}</span><span class="num ${pos.profit >= 0 ? "up" : "down"}" style="margin-left:auto;font-weight:700">${money(pos.profit)}</span>`;
   else if (ord) trade = `<span class="tag info">${esc(ord.type)}</span><span class="small num" style="margin-left:auto">@ ${px(ord.price, s.digits)}</span>`;
-  else if (s.step >= 5 && s.active) trade = `<span class="small">${/TP/.test(s.lines[4]) ? "🏆" : "❌"} ${esc(s.lines[4])}</span>`;
+  else if (s.step >= 5 && s.active) trade = `<span class="res ${/TP/.test(s.lines[4]) ? "tp" : /SL/.test(s.lines[4]) ? "sl" : ""}">${/TP/.test(s.lines[4]) ? "🏆" : "❌"} ${esc(s.lines[4])}</span>`;
   // price + change are filled in by livePrices(), so a tick does not rebuild the card
   return `<a class="card ${info.cls} ${ncls} ${enter ? "enter" : ""}" style="--i:${i}" data-sym="${esc(s.symbol)}" href="#/s/${encodeURIComponent(s.symbol)}">
     <div class="chead"><span class="sym">${esc(s.symbol)}</span>${info.tag}
@@ -467,6 +467,38 @@ function curveSVG(pts, start) {
     <path d="${d} V${H} H${X(P[0][0]).toFixed(1)} Z" fill="url(#cg)"/>
     <path class="cline" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
 }
+// user 15 Dec: FundingPips-style drawdown WITH open-trade swings (worst price of every minute while trades are open)
+function ddPanel(dd) {
+  if (!dd) return "";
+  const usedM = Math.max(0, dd.start - dd.lowest_equity), pM = usedM / dd.start * 100;
+  const gauge = (lbl, used, pct, lim, sub) => {
+    const f = Math.min(100, pct / lim * 100), c = f >= 80 ? "red" : f >= 50 ? "amber" : "ok";
+    return `<div class="gauge ${c}"><div class="g-top"><span>${lbl}</span><b class="num">${used > 0 ? "−" : ""}$${used.toFixed(2)}</b></div>
+      <div class="g-bar"><i style="width:${Math.max(1.5, f)}%"></i></div>
+      <div class="g-sub"><span class="num">${pct.toFixed(2)}% of ${lim}% limit</span><span>${sub}</span></div></div>`;
+  };
+  return `<div class="panel section ddp"><h3>Drawdown · open trades included <span class="small">FundingPips rules</span></h3>
+    ${gauge("Daily loss (today)", dd.today_loss, dd.today_loss_pct, dd.daily_limit_pct, dd.today_low_t ? `low ${fmtIST(dd.today_low_t)} IST` : "no dip")}
+    ${gauge("Max loss (from start)", usedM, pM, dd.max_limit_pct, `lowest equity $${dd.lowest_equity.toLocaleString("en-US", { minimumFractionDigits: 2 })}`)}
+    <div class="ddrow"><div><span>Peak → trough</span><b class="num down">${dd.max_dd ? "−$" + dd.max_dd.toFixed(2) : "$0.00"}</b><small>${dd.max_dd_t ? fmtIST(dd.max_dd_t) + " IST" : ""}</small></div>
+      <div><span>Worst day</span><b class="num">${dd.worst_day ? "−$" + dd.worst_day.loss.toFixed(2) : "–"}</b><small>${dd.worst_day ? dd.worst_day.day.slice(8) + "/" + dd.worst_day.day.slice(5, 7) : ""}</small></div></div>
+    ${eqSVG(dd.series, dd.start)}</div>`;
+}
+function eqSVG(S, start) {
+  if (!S || S.length < 2) return `<div class="small" style="margin-top:8px">Equity chart appears after the first trade.</div>`;
+  const W = 600, H = 140, pad = 8, n = S.length;
+  let y0 = Math.min(...S.map((p) => p[2]), start), y1 = Math.max(...S.map((p) => p[1]), start); const sp = (y1 - y0) || 1; y0 -= sp * .1; y1 += sp * .1;
+  const X = (i) => pad + i / (n - 1) * (W - 2 * pad), Y = (v) => H - pad - (v - y0) / (y1 - y0) * (H - 2 * pad);
+  const line = S.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+  const band = line + " " + S.map((p, i) => [i, p]).reverse().map(([i, p]) => `L${X(i).toFixed(1)},${Y(p[2]).toFixed(1)}`).join(" ") + " Z";
+  const lo = S.reduce((a, p, i) => p[2] < a[1] ? [i, p[2]] : a, [0, Infinity]);
+  return `<svg class="curve eq" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <line x1="0" x2="${W}" y1="${Y(start).toFixed(1)}" y2="${Y(start).toFixed(1)}" stroke="rgba(255,255,255,.2)" stroke-dasharray="4 5"/>
+    <path d="${band}" fill="rgba(244,63,94,.22)"/>
+    <path class="cline" d="${line}" fill="none" stroke="#38bdf8" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+    <circle cx="${X(lo[0]).toFixed(1)}" cy="${Y(lo[1]).toFixed(1)}" r="4" fill="#fb7185"/></svg>
+    <div class="eq-leg small"><span><i style="background:#38bdf8"></i>equity (close)</span><span><i style="background:rgba(244,63,94,.6)"></i>worst swing</span><span><i style="background:#fb7185;border-radius:50%"></i>lowest</span><span>– – start</span></div>`;
+}
 function dayBars(days) {
   const mx = Math.max(...days.map((x) => Math.abs(x.net)), 1);
   return `<div class="dbars">${days.slice(-14).map((x) => `<div class="db"><div class="db-v num ${x.net >= 0 ? "up" : "down"}">${money(x.net)}</div>
@@ -507,7 +539,8 @@ async function showTrades(mine = () => true) {
         ${curveSVG(f.curve || [], f.start || 0)}
       </div>
       <div class="pgrid">
-        ${tile("Max drawdown", f.max_dd ? "−" + m0(f.max_dd) : "$0.00", `${(f.max_dd_pct || 0).toFixed(2)}% from peak`, f.max_dd ? "down" : "")}
+        ${d.dd ? tile("Lowest equity", m0(d.dd.lowest_equity), `open trades incl. · ${d.dd.today_low_t ? fmtIST(d.dd.today_low_t) + " IST" : "–"}`, d.dd.lowest_equity < f.start ? "down" : "")
+               : tile("Max drawdown", f.max_dd ? "−" + m0(f.max_dd) : "$0.00", `${(f.max_dd_pct || 0).toFixed(2)}% closed trades`, f.max_dd ? "down" : "")}
         ${tile("Worst trade", money(f.worst || 0), `best ${money(f.best || 0)}`, (f.worst || 0) < 0 ? "down" : "")}
         <div class="ptile flex"><div class="ring" style="--p:${f.win_rate || 0}" data-v="${Math.round(f.win_rate || 0)}%"></div>
           <div><div class="lbl">Win rate</div><div class="sub">${f.wins || 0} W · ${f.losses || 0} L</div></div></div>
@@ -517,10 +550,11 @@ async function showTrades(mine = () => true) {
         ${tile("Commission", money(f.commission || 0), "$5 / lot FX + gold", "down")}
         ${tile("Open now", d.open.length, "paper positions")}
       </div>
+      ${ddPanel(d.dd)}
       ${(f.days || []).length ? `<div class="panel section"><h3>Daily P/L</h3>${dayBars(f.days)}</div>` : ""}
       ${openRows ? `<div class="panel section"><h3>Open positions</h3>${table(`<th>Opened IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">SL / TP</th><th class="r">P/L</th>`, openRows)}</div>` : ""}
       <div class="panel section"><h3>Today's trades</h3>${d.closed.length ? `<div class="tlist">${d.closed.map((t) => `
-        <div class="titem ${t.profit >= 0 ? "w" : "l"}"><div class="ti-l"><b>${esc(t.symbol)}</b><span class="tag ${t.side === "BUY" ? "bull" : "bear"}">${t.side}</span>
+        <div class="titem ${t.profit >= 0 ? "w" : "l"} ${t.reason === "TP" ? "tp" : t.reason === "SL" ? "sl" : ""}"><div class="ti-l"><b>${esc(t.symbol)}</b><span class="tag ${t.side === "BUY" ? "bull" : "bear"}">${t.side}</span>
           <span class="small num">${fmtIST(t.open_time)} → ${fmtIST(t.close_time)}</span></div>
           <div class="ti-m small num">${px(t.open, t.digits ?? 5)} → ${px(t.close, t.digits ?? 5)} · ${esc(String(t.volume).replace(" paper", ""))} lot${t.commission ? ` · comm ${money(t.commission)}` : ""}</div>
           <div class="ti-r"><span class="tag ${t.reason === "TP" ? "bull" : t.reason === "SL" ? "bear" : "idle"}">${t.reason}${t.R != null ? ` ${t.R >= 0 ? "+" : ""}${(+t.R).toFixed(1)}R` : ""}</span>
