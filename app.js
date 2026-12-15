@@ -223,6 +223,12 @@ function renderDash() {
     + (s.active && s.step < 5 ? 100 + s.step * 20 : 0) + (isNews(s) ? 5 : 0);
   const isNews = (s) => { const n = nextNews(s, now); return n && n.t - now < 3600; };
   list.sort((a, b) => rank(b) - rank(a) || a.symbol.localeCompare(b.symbol));
+  // user 15 Dec: while scrolled down keep the cards where they are (re-sort only at the top of the page)
+  const grid = $("#grid");
+  if (dashRendered && grid && window.scrollY > 40 && grid.children.length) {
+    const pos = new Map([...grid.children].map((c, i) => [c.dataset.sym, i]));
+    list.sort((a, b) => (pos.get(a.symbol) ?? 1e9) - (pos.get(b.symbol) ?? 1e9));
+  }
   const isTrade = (s) => s.positions?.length || s.orders?.length;
   if (state.filter === "active") list = list.filter((s) => s.active);
   if (state.filter === "trades") list = list.filter(isTrade);
@@ -248,6 +254,14 @@ function renderDash() {
   dashRendered = true;
 }
 
+// user 15 Dec: a refresh must not throw the page back to the top / tables back to the left
+function keepScroll(el, html) {
+  if (el._h === html) return;
+  const y = window.scrollY, xs = [...el.querySelectorAll(".tablewrap")].map((t) => t.scrollLeft);
+  el.innerHTML = html; el._h = html;
+  el.querySelectorAll(".tablewrap").forEach((t, i) => { if (xs[i]) t.scrollLeft = xs[i]; });
+  if (window.scrollY !== y) window.scrollTo(0, y);
+}
 function setHTML(el, html) { if (el._h !== html) { el.innerHTML = html; el._h = html; } }
 
 // keyed update: only cards whose markup changed are replaced, the rest stay (animations keep running, no flicker)
@@ -433,11 +447,10 @@ async function showDetail(sym) {
 
 // ---------- Trades ----------
 async function showTrades() {
-  $("#view").innerHTML = `<div class="page"><div class="bar"><div class="seg">${(REMOTE ? [30] : [7, 30, 90]).map((d) => `<span class="chip" data-d="${d}">${d} days</span>`).join("")}</div></div>
+  $("#view").innerHTML = `<div class="page"><div class="bar"><div class="seg"><span class="chip on">Today</span></div></div>
     <div id="tr">${"<div class='sk' style='height:90px;margin-bottom:12px'></div>".repeat(3)}</div></div>`;
-  let days = 30;
+  const days = 1;                             // user 15 Dec: today's trades only
   const load = async () => {
-    document.querySelectorAll(".chip[data-d]").forEach((c) => c.classList.toggle("on", +c.dataset.d === days));
     let d;
     try { d = await api(`/api/trades?days=${days}`); } catch (e) { banner(e.message); return; }
     const st = d.stats;
@@ -453,35 +466,23 @@ async function showTrades() {
     const ordRows = d.orders.map((o) => `<tr><td class="num">${fmtIST(o.time, true)}</td><td><b>${esc(o.symbol)}</b></td><td><span class="tag info">${esc(o.type)}</span></td>
       <td class="r num">${o.volume}</td><td class="r num">${o.price}</td><td class="r num">${o.sl} / ${o.tp}</td>
       <td class="num">${o.expiry ? fmtIST(o.expiry, true) : "GTC"}</td></tr>`).join("");
-    // user 15 Dec: small panel - today's setups NOT traded (red news day / outside 09-18 IST / seen late), with what they did
-    const skipPanel = (sk) => {
-      const icon = { news: "📰", time: "🕒", late: "⏳" }, n = (k) => sk.filter((x) => x.kind === k).length;
-      const rows = sk.map((x) => `<tr><td class="num">${fmtIST(x.time, true)}</td><td><b>${esc(x.symbol)}</b></td>
-        <td><span class="tag ${x.side === "BUY" ? "bull" : "bear"}">${x.side}</span></td>
-        <td><span class="tag ${x.kind === "news" ? "bear" : "idle"}">${icon[x.kind] || ""} ${esc(x.kind)}</span> <span class="small">${esc(x.why)}</span></td>
-        <td><span class="tag ${x.result === "TP" ? "bull" : x.result === "SL" ? "bear" : "idle"}">${esc(x.result)}${x.R != null ? ` ${x.R >= 0 ? "+" : ""}${(+x.R).toFixed(1)}R` : ""}</span></td></tr>`).join("");
-      return `<div class="panel section"><h3>Skipped today <span class="small">· 📰 news ${n("news")} · 🕒 time ${n("time")} · ⏳ late ${n("late")}</span></h3>${rows
-        ? table(`<th>Entry IST</th><th>Pair</th><th>Side</th><th>Why skipped</th><th>Would be</th>`, rows) : `<div class="empty">Nothing skipped today</div>`}</div>`;
-    };
     const table = (head, rows) => `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
-    $("#tr").innerHTML = `
+    keepScroll($("#tr"), `
       <div class="stats">
-        <div class="tile"><div class="lbl">Net P/L</div><div class="val num ${st.net >= 0 ? "up" : "down"}">${money(st.net)}</div><div class="sub">last ${days} days</div></div>
+        <div class="tile"><div class="lbl">Net P/L</div><div class="val num ${st.net >= 0 ? "up" : "down"}">${money(st.net)}</div><div class="sub">today</div></div>
         <div class="tile flex"><div class="ring" style="--p:${st.win_rate}" data-v="${Math.round(st.win_rate)}%"></div>
           <div><div class="lbl">Win rate</div><div class="sub">${st.wins} wins · ${st.losses} losses</div></div></div>
         <div class="tile"><div class="lbl">Trades</div><div class="val num">${st.trades}</div><div class="sub">closed</div></div>
         <div class="tile"><div class="lbl">Open now</div><div class="val num">${d.open.length}</div><div class="sub">${d.orders.length} pending orders</div></div>
       </div>
-      ${skipPanel(d.skips || [])}
       <div class="panel section"><h3>Open positions</h3>${openRows ? table(`<th>Opened IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">SL / TP</th><th class="r">P/L</th>`, openRows) : `<div class="empty">No open positions</div>`}</div>
       <div class="panel section"><h3>Pending orders</h3>${ordRows ? table(`<th>Placed IST</th><th>Pair</th><th>Type</th><th class="r">Lots</th><th class="r">Price</th><th class="r">SL / TP</th><th>Expires IST</th>`, ordRows) : `<div class="empty">No pending orders</div>`}</div>
       <div class="panel section"><h3>By pair</h3>${d.per_symbol.length ? table(`<th>Pair</th><th class="r">Trades</th><th>Win rate</th><th class="r">Net</th>`,
         d.per_symbol.map((p) => { const wr = Math.round(p.wins / p.trades * 100); return `<tr><td><b>${esc(p.symbol)}</b></td><td class="r num">${p.trades}</td>
           <td><div class="row" style="flex-wrap:nowrap"><div class="bar-mini" style="flex:1"><i style="width:${wr}%"></i></div><span class="num small">${wr}%</span></div></td>
           <td class="r num ${p.net >= 0 ? "up" : "down"}" style="font-weight:700">${money(p.net)}</td></tr>`; }).join("")) : `<div class="empty">No closed trades.</div>`}</div>
-      <div class="panel section"><h3>Closed trades</h3>${d.closed.length ? table(`<th>Closed IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">Exit</th><th>By</th><th class="r">P/L</th>`, d.closed.map(row).join("")) : `<div class="empty">No closed trades.</div>`}</div>`;
+      <div class="panel section"><h3>Closed trades</h3>${d.closed.length ? table(`<th>Closed IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">Exit</th><th>By</th><th class="r">P/L</th>`, d.closed.map(row).join("")) : `<div class="empty">No closed trades.</div>`}</div>`);
   };
-  document.querySelectorAll(".chip[data-d]").forEach((c) => c.onclick = () => { days = +c.dataset.d; load(); });
   every(10000, load);
   every(5000, loadOverview);
 }
@@ -497,7 +498,7 @@ function renderNews(first) {
     map.get(k).pairs.add(s.symbol);
   }));
   const list = [...map.values()].filter((n) => n.t >= now - 3600).sort((a, b) => a.t - b.t);
-  $("#view").innerHTML = `<div class="${first ? "page" : ""}">
+  keepScroll($("#view"), `<div class="${first ? "page" : ""}">
     <div class="bar"><span class="small">Red / orange news for the watched pairs · next 24 h · ForexFactory calendar</span>
       <span class="spacer"></span><span class="clock num">${fmtIST(now, true)} IST</span></div>
     ${list.length ? `<div class="nlist">${list.map((n) => {
@@ -508,7 +509,7 @@ function renderNews(first) {
           <span class="nm">${esc(n.cur)} · ${esc(n.name)}</span></div>
           <div class="pairs">${[...n.pairs].map(esc).join(" · ")}</div></div>
         <span class="cd ${soon ? "soon" : ""}">${until(n.t, now)}</span></div>`;
-    }).join("")}</div>` : `<div class="empty">No red / orange news in the next 24 hours.</div>`}</div>`;
+    }).join("")}</div>` : `<div class="empty">No red / orange news in the next 24 hours.</div>`}</div>`);
 }
 
 // ---------- router ----------

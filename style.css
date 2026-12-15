@@ -61,7 +61,7 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid rgba(244, 63, 94, .25); animation: rise .35s var(--ease); }
 
 main { padding: 20px; max-width: 1440px; margin: 0 auto; }
-.page { animation: rise .45s var(--ease) both; }
+.page { }   /* 15 Dec: no opening animation */
 
 /* ============ animations ============ */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -103,7 +103,7 @@ main { padding: 20px; max-width: 1440px; margin: 0 auto; }
   border-radius: var(--radius); background: var(--glass); border: 1px solid var(--stroke);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   transition: transform .25s var(--ease), border-color .25s, box-shadow .3s; cursor: pointer; isolation: isolate; }
-.card.enter { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.card.enter { }
 .card:hover { transform: translateY(-3px); border-color: var(--stroke-2); box-shadow: 0 14px 40px -18px var(--glow); }
 .card:active { transform: scale(.985); }
 .card.bull { --c: var(--green); --glow: var(--green-glow); }
