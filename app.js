@@ -89,6 +89,7 @@ async function api(path) {
   throw new Error("not available on the phone");
 }
 function every(ms, fn) { fn(); timers.push(setInterval(fn, ms)); }
+let routeGen = 0;                                  // user 15 Dec: a late answer of the old page must not repaint the new page
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
 function banner(msg) { const b = $("#banner"); b.textContent = msg || ""; b.classList.toggle("hidden", !msg); }
 
@@ -447,13 +448,40 @@ async function showDetail(sym) {
 }
 
 // ---------- Trades ----------
-async function showTrades() {
-  $("#view").innerHTML = `<div class="page"><div class="bar"><div class="seg"><span class="chip on">Today</span></div></div>
+// user 15 Dec: equity curve of the paper account (area + line, drawdown dips red, start line dashed)
+function curveSVG(pts, start) {
+  if (!pts.length) return "";
+  const P = pts.map((p, i) => [i, p[1]]);                    // one step per trade (time gaps would flatten the curve)
+  if (P.length === 1) P.push([1, P[0][1]]);
+  const W = 600, H = 150, pad = 8, xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) || x0 + 1;
+  let y0 = Math.min(...ys, start), y1 = Math.max(...ys, start); const sp = (y1 - y0) || 1; y0 -= sp * .12; y1 += sp * .12;
+  const X = (t) => pad + (t - x0) / ((x1 - x0) || 1) * (W - 2 * pad), Y = (v) => H - pad - (v - y0) / (y1 - y0) * (H - 2 * pad);
+  let d = `M${X(P[0][0]).toFixed(1)},${Y(P[0][1]).toFixed(1)}`;
+  for (let i = 1; i < P.length; i++) d += ` L${X(P[i][0]).toFixed(1)},${Y(P[i][1]).toFixed(1)}`;
+  const up = P[P.length - 1][1] >= start, c = up ? "#22c55e" : "#f43f5e";
+  const dots = P.slice(1, pts.length).map((p, i) => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="3.5" fill="${p[1] >= P[i][1] ? "#4ade80" : "#fb7185"}"/>`).join("");
+  return `<svg class="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${Y(start).toFixed(1)}" y2="${Y(start).toFixed(1)}" stroke="rgba(255,255,255,.18)" stroke-dasharray="4 5"/>
+    <path d="${d} V${H} H${X(P[0][0]).toFixed(1)} Z" fill="url(#cg)"/>
+    <path class="cline" d="${d}" fill="none" stroke="${c}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
+}
+function dayBars(days) {
+  const mx = Math.max(...days.map((x) => Math.abs(x.net)), 1);
+  return `<div class="dbars">${days.slice(-14).map((x) => `<div class="db"><div class="db-v num ${x.net >= 0 ? "up" : "down"}">${money(x.net)}</div>
+    <div class="db-bar"><i class="${x.net >= 0 ? "p" : "n"}" style="height:${Math.max(4, Math.abs(x.net) / mx * 100)}%"></i></div>
+    <div class="db-d">${x.day.slice(8)}/${x.day.slice(5, 7)}</div><div class="db-t small">${x.wins}/${x.trades}</div></div>`).join("")}</div>`;
+}
+
+async function showTrades(mine = () => true) {
+  $("#view").innerHTML = `<div class="page">
     <div id="tr">${"<div class='sk' style='height:90px;margin-bottom:12px'></div>".repeat(3)}</div></div>`;
   const days = 1;                             // user 15 Dec: today's trades only
   const load = async () => {
     let d;
     try { d = await api(`/api/trades?days=${days}`); } catch (e) { banner(e.message); return; }
+    if (!mine() || !$("#tr")) return;
     const st = d.stats;
     const row = (t) => `<tr><td class="num">${fmtIST(t.close_time, true)}</td><td><b>${esc(t.symbol)}</b></td>
       <td><span class="tag ${t.side === "BUY" ? "bull" : "bear"}">${t.side}</span></td><td class="r num">${t.volume}</td>
@@ -468,21 +496,35 @@ async function showTrades() {
       <td class="r num">${o.volume}</td><td class="r num">${o.price}</td><td class="r num">${o.sl} / ${o.tp}</td>
       <td class="num">${o.expiry ? fmtIST(o.expiry, true) : "GTC"}</td></tr>`).join("");
     const table = (head, rows) => `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    const f = d.perf || {}, td = f.today || { net: 0, trades: 0, wins: 0 };
+    const m0 = (v) => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const tile = (lbl, val, sub, cls = "") => `<div class="ptile"><div class="lbl">${lbl}</div><div class="val num ${cls}">${val}</div><div class="sub">${sub}</div></div>`;
     keepScroll($("#tr"), `
-      <div class="stats">
-        <div class="tile"><div class="lbl">Net P/L</div><div class="val num ${st.net >= 0 ? "up" : "down"}">${money(st.net)}</div><div class="sub">today</div></div>
-        <div class="tile flex"><div class="ring" style="--p:${st.win_rate}" data-v="${Math.round(st.win_rate)}%"></div>
-          <div><div class="lbl">Win rate</div><div class="sub">${st.wins} wins · ${st.losses} losses</div></div></div>
-        <div class="tile"><div class="lbl">Trades</div><div class="val num">${st.trades}</div><div class="sub">closed</div></div>
-        <div class="tile"><div class="lbl">Open now</div><div class="val num">${d.open.length}</div><div class="sub">${d.orders.length} pending orders</div></div>
+      <div class="phero">
+        <div class="ph-top"><div><div class="lbl">Paper account</div><div class="ph-bal num">${m0(f.balance)}</div>
+          <div class="ph-sub"><span class="num ${f.net >= 0 ? "up" : "down"}">${money(f.net || 0)} (${(f.net_pct || 0) >= 0 ? "+" : ""}${(f.net_pct || 0).toFixed(2)}%)</span> since ${fmtIST(f.start_t, true).split(",")[0]} · start ${m0(f.start)}</div></div>
+          <div class="ph-today ${td.net >= 0 ? "up" : "down"}"><span>Today</span><b class="num">${money(td.net)}</b><small>${td.trades} trades · ${td.wins} won</small></div></div>
+        ${curveSVG(f.curve || [], f.start || 0)}
       </div>
-      <div class="panel section"><h3>Open positions</h3>${openRows ? table(`<th>Opened IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">SL / TP</th><th class="r">P/L</th>`, openRows) : `<div class="empty">No open positions</div>`}</div>
-      <div class="panel section"><h3>Pending orders</h3>${ordRows ? table(`<th>Placed IST</th><th>Pair</th><th>Type</th><th class="r">Lots</th><th class="r">Price</th><th class="r">SL / TP</th><th>Expires IST</th>`, ordRows) : `<div class="empty">No pending orders</div>`}</div>
-      <div class="panel section"><h3>By pair</h3>${d.per_symbol.length ? table(`<th>Pair</th><th class="r">Trades</th><th>Win rate</th><th class="r">Net</th>`,
-        d.per_symbol.map((p) => { const wr = Math.round(p.wins / p.trades * 100); return `<tr><td><b>${esc(p.symbol)}</b></td><td class="r num">${p.trades}</td>
-          <td><div class="row" style="flex-wrap:nowrap"><div class="bar-mini" style="flex:1"><i style="width:${wr}%"></i></div><span class="num small">${wr}%</span></div></td>
-          <td class="r num ${p.net >= 0 ? "up" : "down"}" style="font-weight:700">${money(p.net)}</td></tr>`; }).join("")) : `<div class="empty">No closed trades.</div>`}</div>
-      <div class="panel section"><h3>Closed trades</h3>${d.closed.length ? table(`<th>Closed IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">Exit</th><th>By</th><th class="r">P/L</th>`, d.closed.map(row).join("")) : `<div class="empty">No closed trades.</div>`}</div>`);
+      <div class="pgrid">
+        ${tile("Max drawdown", f.max_dd ? "−" + m0(f.max_dd) : "$0.00", `${(f.max_dd_pct || 0).toFixed(2)}% from peak`, f.max_dd ? "down" : "")}
+        ${tile("Worst trade", money(f.worst || 0), `best ${money(f.best || 0)}`, (f.worst || 0) < 0 ? "down" : "")}
+        <div class="ptile flex"><div class="ring" style="--p:${f.win_rate || 0}" data-v="${Math.round(f.win_rate || 0)}%"></div>
+          <div><div class="lbl">Win rate</div><div class="sub">${f.wins || 0} W · ${f.losses || 0} L</div></div></div>
+        ${tile("Profit factor", f.pf == null ? (f.wins ? "∞" : "–") : f.pf.toFixed(2), `total ${(f.R || 0) >= 0 ? "+" : ""}${(f.R || 0).toFixed(1)}R`)}
+        ${tile("Avg win / loss", `<span class="up">${money(f.avg_win || 0)}</span>`, `loss ${money(f.avg_loss || 0)}`)}
+        ${tile("Loss streak", f.max_loss_streak || 0, "max in a row", f.max_loss_streak >= 3 ? "down" : "")}
+        ${tile("Commission", money(f.commission || 0), "$5 / lot FX + gold", "down")}
+        ${tile("Open now", d.open.length, "paper positions")}
+      </div>
+      ${(f.days || []).length ? `<div class="panel section"><h3>Daily P/L</h3>${dayBars(f.days)}</div>` : ""}
+      ${openRows ? `<div class="panel section"><h3>Open positions</h3>${table(`<th>Opened IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">SL / TP</th><th class="r">P/L</th>`, openRows)}</div>` : ""}
+      <div class="panel section"><h3>Today's trades</h3>${d.closed.length ? `<div class="tlist">${d.closed.map((t) => `
+        <div class="titem ${t.profit >= 0 ? "w" : "l"}"><div class="ti-l"><b>${esc(t.symbol)}</b><span class="tag ${t.side === "BUY" ? "bull" : "bear"}">${t.side}</span>
+          <span class="small num">${fmtIST(t.open_time)} → ${fmtIST(t.close_time)}</span></div>
+          <div class="ti-m small num">${px(t.open, t.digits ?? 5)} → ${px(t.close, t.digits ?? 5)} · ${esc(String(t.volume).replace(" paper", ""))} lot${t.commission ? ` · comm ${money(t.commission)}` : ""}</div>
+          <div class="ti-r"><span class="tag ${t.reason === "TP" ? "bull" : t.reason === "SL" ? "bear" : "idle"}">${t.reason}${t.R != null ? ` ${t.R >= 0 ? "+" : ""}${(+t.R).toFixed(1)}R` : ""}</span>
+          <b class="num ${t.profit >= 0 ? "up" : "down"}">${money(t.profit)}</b></div></div>`).join("")}</div>` : `<div class="empty">No trades closed today yet.</div>`}</div>`);
   };
   every(10000, load);
   every(5000, loadOverview);
@@ -539,6 +581,7 @@ function renderNews(first) {
 // ---------- router ----------
 function route() {
   stopTimers();
+  const g = ++routeGen, mine = () => g === routeGen;
   if (chartCtx) { chartCtx.chart.remove(); chartCtx = null; }
   window.scrollTo({ top: 0 });
   $("#view")._h = null; $("#view").onclick = null;   // new page: keepScroll must not skip its first paint
@@ -546,15 +589,15 @@ function route() {
   const nav = h.startsWith("#/trades") ? "trades" : h.startsWith("#/news") ? "news" : "dash";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.nav === nav && !h.startsWith("#/s/")));
   if (h.startsWith("#/s/")) return showDetail(decodeURIComponent(h.slice(4)));
-  if (nav === "trades") return showTrades();
+  if (nav === "trades") return showTrades(mine);
   if (nav === "news") {
     let first = true;
     $("#view").innerHTML = `<div class="nlist">${"<div class='sk' style='height:62px'></div>".repeat(5)}</div>`;
-    return every(10000, async () => { await loadOverview(); renderNews(first); first = false; });
+    return every(10000, async () => { await loadOverview(); if (!mine()) return; renderNews(first); first = false; });
   }
   dashRendered = false;
   if (state.overview) renderDash(); else $("#view").innerHTML = skeleton();   // cached data first, live data replaces it
-  every(2000, async () => { await loadOverview(); renderDash(); });
+  every(2000, async () => { await loadOverview(); if (mine()) renderDash(); });
 }
 window.addEventListener("hashchange", route);
 route();
