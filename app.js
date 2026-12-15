@@ -170,7 +170,7 @@ function card(s, now, i, enter) {
   const step = s.active ? Math.min(s.step, 4) : 0;
   const nn = nextNews(s, now);
   const news = nn && nn.t - now <= 1800 ? nn : null;   // user 7 Dec: colour only from 30 min before (red / orange), details inside
-  const ncls = news ? (news.imp === 2 ? "n-hi" : "n-md") : "";
+  const ncls = (news ? (news.imp === 2 ? "n-hi" : "n-md") : "") + (s.day_news === 2 ? " d-hi" : s.day_news === 1 ? " d-md" : "");   // user 15 Dec: today's news day colour
   let body = "";
   if (s.active) {
     const stage = s.step >= 5 ? "Done" : step >= 4 ? "In trade" : `Next: ${STEP_NAMES[step]}`;

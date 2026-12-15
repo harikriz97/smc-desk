@@ -128,6 +128,9 @@ main { padding: 20px; max-width: 1440px; margin: 0 auto; }
 .card.n-md { --n: var(--orange); border-color: rgba(245, 158, 11, .5); box-shadow: inset 3px 0 0 var(--orange); }
 .card.n-hi::before, .card.n-md::before { display: none; }
 .card.idle.n-hi, .card.idle.n-md { opacity: .9; }
+/* user 15 Dec: whole-day colour - red news today on the pair (no Telegram / paper trade) / orange news today */
+.card.d-hi { background: linear-gradient(180deg, rgba(244, 63, 94, .22), rgba(244, 63, 94, .10)); }
+.card.d-md { background: linear-gradient(180deg, rgba(245, 158, 11, .20), rgba(245, 158, 11, .08)); }
 .trk { display: flex; align-items: center; gap: 10px; }
 .trk .track { flex: 1; }
 .trk .stage { font-size: 11px; color: var(--c); font-weight: 600; white-space: nowrap; }
