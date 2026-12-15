@@ -487,7 +487,8 @@ async function showTrades() {
   every(5000, loadOverview);
 }
 
-// ---------- News ----------
+// ---------- News ----------  (user 15 Dec: redesigned - next-news hero, day timeline, impact filter)
+let newsFilter = "all";
 function renderNews(first) {
   const o = state.overview;
   if (!o) return;
@@ -497,19 +498,41 @@ function renderNews(first) {
     if (!map.has(k)) map.set(k, { ...n, pairs: new Set() });
     map.get(k).pairs.add(s.symbol);
   }));
-  const list = [...map.values()].filter((n) => n.t >= now - 3600).sort((a, b) => a.t - b.t);
-  keepScroll($("#view"), `<div class="${first ? "page" : ""}">
-    <div class="bar"><span class="small">Red / orange news for the watched pairs · next 24 h · ForexFactory calendar</span>
-      <span class="spacer"></span><span class="clock num">${fmtIST(now, true)} IST</span></div>
-    ${list.length ? `<div class="nlist">${list.map((n) => {
-      const soon = n.t >= now && n.t - now < 1800;
-      return `<div class="nitem ${n.t < now ? "past" : ""}">
-        <div class="tm">${fmtIST(n.t)}<small>${fmtIST(n.t, true).split(",")[0]}</small></div>
-        <div style="min-width:0"><div class="row" style="flex-wrap:nowrap"><span class="tag ${n.imp === 2 ? "bear" : "warn"}">${n.imp === 2 ? "HIGH" : "MED"}</span>
-          <span class="nm">${esc(n.cur)} · ${esc(n.name)}</span></div>
-          <div class="pairs">${[...n.pairs].map(esc).join(" · ")}</div></div>
-        <span class="cd ${soon ? "soon" : ""}">${until(n.t, now)}</span></div>`;
-    }).join("")}</div>` : `<div class="empty">No red / orange news in the next 24 hours.</div>`}</div>`);
+  const all = [...map.values()].filter((n) => n.t >= now - 3600).sort((a, b) => a.t - b.t || b.imp - a.imp);
+  const hi = all.filter((n) => n.imp === 2).length, md = all.length - hi;
+  const list = all.filter((n) => newsFilter === "all" || (newsFilter === "hi" ? n.imp === 2 : n.imp === 1));
+  const next = all.find((n) => n.t >= now && n.imp === 2) || all.find((n) => n.t >= now);
+  const pairsHit = new Set(all.filter((n) => n.t >= now).flatMap((n) => [...n.pairs])).size;
+  const day = (t) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).format(new Date(t * 1000));
+  const today = day(now), tmr = day(now + 86400);
+  const fp = (n) => (n.f || n.p) ? `<div class="nfp"><span>Forecast <b class="num">${esc(n.f || "–")}</b></span><span>Previous <b class="num">${esc(n.p || "–")}</b></span></div>` : "";
+  const pairs = (n) => `<div class="npairs">${[...n.pairs].sort().map((p) => `<a class="pchip" href="#/s/${encodeURIComponent(p)}">${esc(p)}</a>`).join("")}</div>`;
+  const hero = next ? `<div class="nhero ${next.imp === 2 ? "hi" : "md"}">
+      <div class="nh-top"><span class="ncur">${esc(next.cur)}</span><span class="nimp">${next.imp === 2 ? "HIGH IMPACT" : "MEDIUM"}</span>
+        <span class="spacer"></span><span class="nh-at num">${fmtIST(next.t)} IST</span></div>
+      <div class="nh-name">${esc(next.name)}</div>
+      <div class="nh-cd num">${until(next.t, now).replace(/^in /, "")}<small>to go</small></div>
+      ${fp(next)}${pairs(next)}</div>` : `<div class="nhero calm"><div class="nh-name">No red / orange news in the next 24 hours</div><div class="small">All pairs clear ✨</div></div>`;
+  let lastDay = "", items = "";
+  for (const n of list) {
+    const d = day(n.t);
+    if (d !== lastDay) { items += `<div class="nday">${d === today ? "Today" : d === tmr ? "Tomorrow" : d}<span>${d}</span></div>`; lastDay = d; }
+    const past = n.t < now, soon = !past && n.t - now < 1800;
+    items += `<div class="nrow ${n.imp === 2 ? "hi" : "md"} ${past ? "past" : ""} ${soon ? "soon" : ""}">
+      <div class="ntime num">${fmtIST(n.t)}</div><div class="ndot"></div>
+      <div class="ncard"><div class="nc-top"><span class="ncur">${esc(n.cur)}</span><span class="nc-name">${esc(n.name)}</span>
+          <span class="cd ${soon ? "soon" : ""}">${past ? "done" : until(n.t, now)}</span></div>
+        ${fp(n)}${pairs(n)}</div></div>`;
+  }
+  const chip = (k, t, c) => `<span class="chip ${newsFilter === k ? "on" : ""}" data-nf="${k}">${t}<b>${c}</b></span>`;
+  keepScroll($("#view"), `<div class="${first ? "page" : ""} newspage">
+    ${hero}
+    <div class="nstats"><div><b class="num">${hi}</b><span>🔴 High</span></div><div><b class="num">${md}</b><span>🟠 Medium</span></div>
+      <div><b class="num">${pairsHit}</b><span>Pairs hit</span></div><div><b class="num">${fmtIST(now)}</b><span>IST now</span></div></div>
+    <div class="bar"><div class="seg">${chip("all", "All", all.length)}${chip("hi", "High", hi)}${chip("md", "Medium", md)}</div></div>
+    ${items ? `<div class="ntl">${items}</div>` : `<div class="empty">Nothing in this filter.</div>`}
+    <div class="small" style="text-align:center;margin:14px 0 6px">ForexFactory calendar · watched pairs · next 24 h</div></div>`);
+  $("#view").onclick = (e) => { const c = e.target.closest("[data-nf]"); if (c) { newsFilter = c.dataset.nf; renderNews(false); } };
 }
 
 // ---------- router ----------
@@ -517,6 +540,7 @@ function route() {
   stopTimers();
   if (chartCtx) { chartCtx.chart.remove(); chartCtx = null; }
   window.scrollTo({ top: 0 });
+  $("#view")._h = null; $("#view").onclick = null;   // new page: keepScroll must not skip its first paint
   const h = location.hash || "#/";
   const nav = h.startsWith("#/trades") ? "trades" : h.startsWith("#/news") ? "news" : "dash";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.nav === nav && !h.startsWith("#/s/")));
