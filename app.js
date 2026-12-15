@@ -143,7 +143,7 @@ function setupInfo(s) {
   const bull = s.dir === 1;
   if (s.stale) return { cls: "idle", tag: `<span class="tag warn">EA OFF</span>` };
   if (!s.active) return { cls: "idle", tag: `<span class="tag idle">WAITING</span>` };
-  return { cls: bull ? "bull" : "bear", tag: `<span class="tag ${bull ? "bull" : "bear"}"><span class="live"></span>${bull ? "BULLISH" : "BEARISH"}</span>` };
+  return { cls: "live", tag: `<span class="tag ${bull ? "bull" : "bear"}"><span class="live"></span>${bull ? "BULLISH" : "BEARISH"}</span>` };
 }
 
 function nextNews(s, now) {
