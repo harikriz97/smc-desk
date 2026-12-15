@@ -360,3 +360,24 @@ td.r, th.r { text-align: right; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   #splash { display: none; }
 }
+
+/* ============ user 15 Dec: coloured step tracker + "Next" text (side colour only on the tag) ============ */
+.card.live .st:nth-child(1) { --sc: #818cf8; }   /* sweep  - violet */
+.card.live .st:nth-child(2) { --sc: #22d3ee; }   /* OB     - cyan   */
+.card.live .st:nth-child(3) { --sc: #f59e0b; }   /* touch / CISD - amber */
+.card.live .st:nth-child(4) { --sc: #22c55e; }   /* entry  - green  */
+.card.live .st.done i { background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 70%, #fff 0%), var(--sc));
+  box-shadow: 0 0 12px -1px color-mix(in srgb, var(--sc) 70%, transparent); }
+.card.live .st.cur i::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .75), transparent); background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite; }
+.card.live .st.next i { background: color-mix(in srgb, var(--sc) 35%, transparent); animation: breathe 1.6s ease-in-out infinite;
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--sc) 60%, transparent); }
+.card.live .trk .stage { font-weight: 700; letter-spacing: .1px;
+  background: linear-gradient(90deg, #a5b4fc, #22d3ee 45%, #4ade80); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: textflow 4s linear infinite; }
+@keyframes textflow { to { background-position: -200% 0; } }
+.card.live { transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .25s; }
+.card.live:active { transform: scale(.985); }
+.card.live:hover { box-shadow: 0 14px 40px -18px rgba(34, 211, 238, .45); border-color: rgba(34, 211, 238, .35); }
+@media (prefers-reduced-motion: reduce) { .card.live .st.cur i::after, .card.live .st.next i, .card.live .trk .stage { animation: none; } }
