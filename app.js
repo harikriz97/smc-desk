@@ -453,6 +453,16 @@ async function showTrades() {
     const ordRows = d.orders.map((o) => `<tr><td class="num">${fmtIST(o.time, true)}</td><td><b>${esc(o.symbol)}</b></td><td><span class="tag info">${esc(o.type)}</span></td>
       <td class="r num">${o.volume}</td><td class="r num">${o.price}</td><td class="r num">${o.sl} / ${o.tp}</td>
       <td class="num">${o.expiry ? fmtIST(o.expiry, true) : "GTC"}</td></tr>`).join("");
+    // user 15 Dec: small panel - today's setups NOT traded (red news day / outside 09-18 IST / seen late), with what they did
+    const skipPanel = (sk) => {
+      const icon = { news: "📰", time: "🕒", late: "⏳" }, n = (k) => sk.filter((x) => x.kind === k).length;
+      const rows = sk.map((x) => `<tr><td class="num">${fmtIST(x.time, true)}</td><td><b>${esc(x.symbol)}</b></td>
+        <td><span class="tag ${x.side === "BUY" ? "bull" : "bear"}">${x.side}</span></td>
+        <td><span class="tag ${x.kind === "news" ? "bear" : "idle"}">${icon[x.kind] || ""} ${esc(x.kind)}</span> <span class="small">${esc(x.why)}</span></td>
+        <td><span class="tag ${x.result === "TP" ? "bull" : x.result === "SL" ? "bear" : "idle"}">${esc(x.result)}${x.R != null ? ` ${x.R >= 0 ? "+" : ""}${(+x.R).toFixed(1)}R` : ""}</span></td></tr>`).join("");
+      return `<div class="panel section"><h3>Skipped today <span class="small">· 📰 news ${n("news")} · 🕒 time ${n("time")} · ⏳ late ${n("late")}</span></h3>${rows
+        ? table(`<th>Entry IST</th><th>Pair</th><th>Side</th><th>Why skipped</th><th>Would be</th>`, rows) : `<div class="empty">Nothing skipped today</div>`}</div>`;
+    };
     const table = (head, rows) => `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
     $("#tr").innerHTML = `
       <div class="stats">
@@ -462,6 +472,7 @@ async function showTrades() {
         <div class="tile"><div class="lbl">Trades</div><div class="val num">${st.trades}</div><div class="sub">closed</div></div>
         <div class="tile"><div class="lbl">Open now</div><div class="val num">${d.open.length}</div><div class="sub">${d.orders.length} pending orders</div></div>
       </div>
+      ${skipPanel(d.skips || [])}
       <div class="panel section"><h3>Open positions</h3>${openRows ? table(`<th>Opened IST</th><th>Pair</th><th>Side</th><th class="r">Lots</th><th class="r">Entry</th><th class="r">SL / TP</th><th class="r">P/L</th>`, openRows) : `<div class="empty">No open positions</div>`}</div>
       <div class="panel section"><h3>Pending orders</h3>${ordRows ? table(`<th>Placed IST</th><th>Pair</th><th>Type</th><th class="r">Lots</th><th class="r">Price</th><th class="r">SL / TP</th><th>Expires IST</th>`, ordRows) : `<div class="empty">No pending orders</div>`}</div>
       <div class="panel section"><h3>By pair</h3>${d.per_symbol.length ? table(`<th>Pair</th><th class="r">Trades</th><th>Win rate</th><th class="r">Net</th>`,
