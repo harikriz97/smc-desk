@@ -220,7 +220,8 @@ function renderDash() {
   const now = o.now;
   let list = [...o.symbols];
   const rank = (s) => (s.positions?.length ? 1000 : 0) + (s.orders?.length ? 500 : 0)
-    + (s.active && s.step < 5 ? 100 + s.step * 20 : 0) + (isNews(s) ? 5 : 0);
+    + (s.active && s.step < 5 ? 100 + s.step * 20 : 0) + (isNews(s) ? 5 : 0)
+    - (s.day_news === 2 ? 100000 : 0);   // user 15 Dec: red news day pairs always at the bottom, even with a setup
   const isNews = (s) => { const n = nextNews(s, now); return n && n.t - now < 3600; };
   list.sort((a, b) => rank(b) - rank(a) || a.symbol.localeCompare(b.symbol));
   // user 15 Dec: while scrolled down keep the cards where they are (re-sort only at the top of the page)
