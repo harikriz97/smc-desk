@@ -144,6 +144,7 @@ function setupInfo(s) {
   const bull = s.dir === 1;
   if (s.stale) return { cls: "idle", tag: `<span class="tag warn">EA OFF</span>` };
   if (!s.active) return { cls: "idle", tag: `<span class="tag idle">WAITING</span>` };
+  if (s.step >= 5) { const r = resultOf(s); return { cls: "idle fin", tag: `<span class="rs ${r.k}">${r.lbl}</span>` }; }   // user 16 Dec: finished ≠ live
   return { cls: "live", tag: `<span class="tag ${bull ? "bull" : "bear"}"><span class="live"></span>${bull ? "BULLISH" : "BEARISH"}</span>` };
 }
 
@@ -173,7 +174,10 @@ function card(s, now, i, enter) {
   const news = nn && nn.t - now <= 1800 ? nn : null;   // user 7 Dec: colour only from 30 min before (red / orange), details inside
   const ncls = (news ? (news.imp === 2 ? "n-hi" : "n-md") : "") + (s.day_news === 2 ? " d-hi" : s.day_news === 1 ? " d-md" : "");   // user 15 Dec: today's news day colour
   let body = "";
-  if (s.active) {
+  if (finished(s)) {   // user 16 Dec: finished = compact, one reason line (no tracker - it left big gaps in the grid)
+    const r = resultOf(s);
+    body += `<div class="fin-l small">${esc(r.t.replace(/^(INVALID|Cancelled|EXPIRED):\s*/i, ""))} · sweep ${fmtIST(s.sweep + 60)}</div>`;
+  } else if (s.active) {
     const stage = s.step >= 5 ? "Done" : step >= 4 ? "In trade" : `Next: ${STEP_NAMES[step]}`;
     body += `<div class="trk">${tracker(step)}<span class="stage">${stage}</span></div>
       <div class="meta"><span>Sweep <b class="num">${fmtIST(s.sweep + 60)}</b></span><span>Level <b class="num">${px(s.level, s.digits)}</b></span></div>`;
@@ -184,10 +188,10 @@ function card(s, now, i, enter) {
   let trade = "";
   if (pos) trade = `<span class="tag info">${pos.side} ${pos.volume}</span><span class="num ${pos.profit >= 0 ? "up" : "down"}" style="margin-left:auto;font-weight:700">${money(pos.profit)}</span>`;
   else if (ord) trade = `<span class="tag info">${esc(ord.type)}</span><span class="small num" style="margin-left:auto">@ ${px(ord.price, s.digits)}</span>`;
-  else if (s.step >= 5 && s.active) trade = `<span class="res ${/TP/.test(s.lines[4]) ? "tp" : /SL/.test(s.lines[4]) ? "sl" : ""}">${/TP/.test(s.lines[4]) ? "🏆" : "❌"} ${esc(s.lines[4])}</span>`;
+  else if (s.step >= 5 && s.active && /TP|SL/.test(s.lines[4]) && !/INVALID|Cancel/i.test(s.lines[4])) trade = `<span class="res ${/TP/.test(s.lines[4]) ? "tp" : /SL/.test(s.lines[4]) ? "sl" : ""}">${/TP/.test(s.lines[4]) ? "🏆" : "❌"} ${esc(s.lines[4])}</span>`;
   // price + change are filled in by livePrices(), so a tick does not rebuild the card
   return `<a class="card ${info.cls} ${ncls} ${enter ? "enter" : ""}" style="--i:${i}" data-sym="${esc(s.symbol)}" href="#/s/${encodeURIComponent(s.symbol)}">
-    <div class="chead"><span class="sym">${esc(s.symbol)}</span>${info.tag}
+    <div class="chead"><span class="sym">${esc(s.symbol)}</span>${info.tag}${s.day_news === 2 ? `<span class="dn hi" title="red news today – no trade">🔴</span>` : s.day_news === 1 ? `<span class="dn md" title="orange news today">🟠</span>` : ""}
       <span class="right"><span class="price num"></span><span class="chg num"></span></span></div>
     ${body}
     ${trade ? `<div class="row">${trade}</div>` : ""}
@@ -197,7 +201,7 @@ function card(s, now, i, enter) {
 
 function summary(o) {
   const now = o.now;
-  const active = o.symbols.filter((s) => s.active);
+  const active = o.symbols.filter(liveSetup);
   const pos = o.symbols.flatMap((s) => s.positions || []);
   const ords = o.symbols.flatMap((s) => s.orders || []);
   const pl = pos.reduce((a, p) => a + p.profit, 0);
@@ -207,7 +211,7 @@ function summary(o) {
     <div class="tile"><div class="lbl">Equity</div><div class="val num">${a ? "$" + a.equity.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "–"}</div>
       <div class="sub">Balance ${a ? "$" + a.balance.toFixed(2) : "–"}</div></div>
     <div class="tile"><div class="lbl">Live setups</div><div class="val num">${active.length}<span class="small"> / ${o.symbols.length}</span></div>
-      <div class="sub">${active.filter((s) => s.dir === 1).length} bullish · ${active.filter((s) => s.dir !== 1).length} bearish</div></div>
+      <div class="sub">${active.filter((s) => s.dir === 1).length} buy · ${active.filter((s) => s.dir !== 1).length} sell · ${o.symbols.filter(finished).length} finished · ${o.symbols.filter((s) => s.day_news === 2).length} red-day pairs</div></div>
     <div class="tile"><div class="lbl">Open trades</div><div class="val num ${pos.length ? (pl >= 0 ? "up" : "down") : ""}">${pos.length ? money(pl) : pos.length}</div>
       <div class="sub">${pos.length} positions · ${ords.length} pending</div></div>
     <div class="tile"><div class="lbl">Next news</div><div class="val num" style="font-size:18px">${news ? until(news.t, now).replace(/^in /, "") : "–"}</div>
@@ -221,7 +225,7 @@ function renderDash() {
   const now = o.now;
   let list = [...o.symbols];
   const rank = (s) => (s.positions?.length ? 1000 : 0) + (s.orders?.length ? 500 : 0)
-    + (s.active && s.step < 5 ? 100 + s.step * 20 : 0) + (isNews(s) ? 5 : 0)
+    + (liveSetup(s) ? 100 + s.step * 20 : finished(s) ? 50 : 0) + (isNews(s) ? 5 : 0)
     - (s.day_news === 2 ? 100000 : 0);   // user 15 Dec: red news day pairs always at the bottom, even with a setup
   const isNews = (s) => { const n = nextNews(s, now); return n && n.t - now < 3600; };
   list.sort((a, b) => rank(b) - rank(a) || a.symbol.localeCompare(b.symbol));
@@ -232,12 +236,13 @@ function renderDash() {
     list.sort((a, b) => (pos.get(a.symbol) ?? 1e9) - (pos.get(b.symbol) ?? 1e9));
   }
   const isTrade = (s) => s.positions?.length || s.orders?.length;
-  if (state.filter === "active") list = list.filter((s) => s.active);
+  if (state.filter === "active") list = list.filter(liveSetup);
+  if (state.filter === "done") list = list.filter(finished);
   if (state.filter === "trades") list = list.filter(isTrade);
   if (state.filter === "news") list = list.filter(isNews);
   const count = (f) => o.symbols.filter(f).length;
   const chips = [
-    ["all", "All", o.symbols.length], ["active", "Setups", count((s) => s.active)],
+    ["all", "All", o.symbols.length], ["active", "Live setups", count(liveSetup)], ["done", "Finished", count(finished)],
     ["trades", "Trades", count(isTrade)], ["news", "News 1h", count(isNews)],
   ].map(([k, t, n]) => `<span class="chip ${state.filter === k ? "on" : ""}" data-f="${k}">${t}<b>${n}</b></span>`).join("");
   const enter = !dashRendered || !$("#grid");
@@ -313,7 +318,7 @@ function skeleton() {
 // ---------- Pair detail ----------
 function renderDetailShell(sym) {
   $("#view").innerHTML = `<div class="page">
-    <a class="back" href="#/">‹ All pairs</a>
+    <a class="back" href="#/">‹ Back</a>
     <div class="dhead" id="dhead"><span class="sym">${esc(sym)}</span></div>
     <div class="split">
       <div class="panel">
@@ -630,6 +635,139 @@ function renderNews(first) {
   $("#view").onclick = (e) => { const c = e.target.closest("[data-nf]"); if (c) { newsFilter = c.dataset.nf; renderNews(false); } };
 }
 
+// ---------- Desk (laptop command centre) ----------  user 16 Dec: "nallah dashboard podu ... phone la irukka yella details"
+const DESK = !REMOTE || window.matchMedia("(min-width: 1100px)").matches;   // user 16 Dec: shared web link on a big screen = Desk too
+const finished = (s) => s.active && s.step >= 5;
+const liveSetup = (s) => s.active && !s.stale && s.step < 5;
+function resultOf(s) {
+  const t = s.lines?.[4] || "";
+  const k = /TP/.test(t) && !/INVALID|Cancel/i.test(t) ? "tp" : /SL\b/.test(t) && !/INVALID|Cancel/i.test(t) ? "sl" : /INVALID/i.test(t) ? "inv" : /Cancel/i.test(t) ? "can" : /EXPIRED/i.test(t) ? "exp" : "done";
+  const lbl = { tp: "TP 🏆", sl: "SL", inv: "INVALID", can: "CANCELLED", exp: "EXPIRED", done: "DONE" }[k];
+  return { k, lbl, t };
+}
+const dayTag = (s) => s.day_news === 2 ? `<span class="dn hi" title="red news today – no trade">🔴 red day</span>` : s.day_news === 1 ? `<span class="dn md" title="orange news today">🟠</span>` : "";
+const chgHTML = (s) => s.change === undefined ? "" : `<span class="num ${s.change >= 0 ? "up" : "down"}">${s.change >= 0 ? "+" : ""}${s.change.toFixed(2)}%</span>`;
+
+function deskSetup(s, now) {
+  const bull = s.dir === 1, st = Math.min(s.step, 4), nn = nextNews(s, now);
+  const lines = (s.lines || []).slice(0, 4).filter(Boolean);
+  const plan = s.ep > 0 && s.es >= 1 ? `<div class="plan num"><div class="e"><span>${bull ? "Buy" : "Sell"}</span>${px(s.ep, s.digits)}</div><div class="s"><span>Stop</span>${px(s.sl, s.digits)}</div><div class="t"><span>Target</span>${px(s.tp, s.digits)}</div></div>` : "";
+  return `<a class="dsu ${bull ? "b" : "s"} ${s.day_news === 2 ? "redday" : ""}" href="#/s/${encodeURIComponent(s.symbol)}">
+    <div class="dsu-h"><b class="sym">${esc(s.symbol)}</b><span class="tag ${bull ? "bull" : "bear"}"><span class="live"></span>${bull ? "BUY" : "SELL"}</span>${dayTag(s)}
+      <span class="spacer"></span><span class="num">${px(s.bid, s.digits)}</span>${chgHTML(s)}</div>
+    <div class="trk">${tracker(st)}<span class="stage">${st >= 4 ? "In trade" : "Next: " + STEP_NAMES[st].split(" (")[0]}</span></div>
+    <ul class="dsu-l">${lines.map((l, i) => `<li class="${i < st ? "ok" : ""}"><span>${i < st ? "✓" : i + 1}</span>${esc(l)}</li>`).join("")}</ul>
+    ${plan}
+    <div class="dsu-f small"><span>${s.posted ? "✓ Telegram posted" : "not on Telegram"}</span>${s.ob ? `<span class="num">OB ${esc(s.ob.tf)} ${px(s.ob.bot, s.digits)} – ${px(s.ob.top, s.digits)}</span>` : ""}
+      ${nn ? `<span class="${nn.imp === 2 ? "down" : "warn"}">${nn.imp === 2 ? "🔴" : "🟠"} ${esc(nn.cur)} ${fmtIST(nn.t)} (${until(nn.t, now)})</span>` : ""}</div></a>`;
+}
+
+function deskPairs(list, now) {
+  const rows = list.map((s) => {
+    const nn = nextNews(s, now);
+    let st;
+    if (s.stale) st = `<span class="tag warn">EA OFF</span>`;
+    else if (liveSetup(s)) st = `<span class="tag ${s.dir === 1 ? "bull" : "bear"}">${s.dir === 1 ? "BUY" : "SELL"} · step ${Math.min(s.step, 4) + 1}/4</span>`;
+    else if (finished(s)) { const r = resultOf(s); st = `<span class="rs ${r.k}">${r.lbl}</span>`; }
+    else st = `<span class="small">waiting</span>`;
+    const pos = (s.positions || [])[0];
+    return `<tr data-sym="${esc(s.symbol)}" class="${s.day_news === 2 ? "redday" : ""}"><td><a href="#/s/${encodeURIComponent(s.symbol)}"><b>${esc(s.symbol)}</b></a></td>
+      <td class="r num">${px(s.bid, s.digits)}</td><td class="r">${chgHTML(s)}</td><td class="r num small">${s.spread ?? "–"}</td>
+      <td>${st}${pos ? ` <span class="tag info">${pos.side} ${money(pos.profit)}</span>` : ""}</td>
+      <td>${s.day_news === 2 ? `<span class="dn hi">🔴 red – no trade</span>` : s.day_news === 1 ? `<span class="dn md">🟠 orange</span>` : `<span class="small">clear</span>`}</td>
+      <td class="small">${nn ? `${nn.imp === 2 ? "🔴" : "🟠"} ${esc(nn.cur)} ${esc(nn.name)} · <span class="num">${fmtIST(nn.t)}</span> ${until(nn.t, now)}` : ""}</td></tr>`;
+  }).join("");
+  return `<div class="tablewrap"><table class="ptab"><thead><tr><th>Pair</th><th class="r">Price</th><th class="r">Chg</th><th class="r">Spr</th><th>Status</th><th>Today</th><th>Next news</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function deskNews(o) {
+  const now = o.now, map = new Map();
+  o.symbols.forEach((s) => (s.news || []).forEach((n) => {
+    const k = `${n.t}|${n.cur}|${n.name}`;
+    if (!map.has(k)) map.set(k, { ...n, pairs: new Set() });
+    map.get(k).pairs.add(s.symbol);
+  }));
+  const all = [...map.values()].filter((n) => n.t >= now - 3600).sort((a, b) => a.t - b.t || b.imp - a.imp);
+  if (!all.length) return `<div class="empty">No red / orange news in the next 24 h ✨</div>`;
+  return `<div class="dnews">${all.map((n) => {
+    const past = n.t < now, soon = !past && n.t - now < 1800;
+    return `<div class="dnr ${n.imp === 2 ? "hi" : "md"} ${past ? "past" : ""} ${soon ? "soon" : ""}">
+      <div class="dnr-t num">${fmtIST(n.t)}<small>${past ? "done" : until(n.t, now)}</small></div>
+      <div class="dnr-b"><div><span class="ncur">${esc(n.cur)}</span> ${esc(n.name)}</div>
+        ${n.f || n.p ? `<div class="small num">F ${esc(n.f || "–")} · P ${esc(n.p || "–")}</div>` : ""}
+        <div class="small">${[...n.pairs].sort().join(" · ")}</div></div></div>`;
+  }).join("")}</div>`;
+}
+
+function renderDesk(tr) {
+  const o = state.overview;
+  if (!o || !$("#dk")) return;
+  const now = o.now, a = o.account;
+  const live = o.symbols.filter(liveSetup).sort((x, y) => (x.day_news === 2) - (y.day_news === 2) || y.step - x.step);
+  const done = o.symbols.filter(finished);
+  const f = tr?.perf || {}, td = f.today || { net: 0, trades: 0, wins: 0 }, dd = tr?.dd;
+  const m0 = (v) => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nx = o.symbols.flatMap((s) => s.news || []).filter((n) => n.t >= now).sort((p, q) => p.t - q.t)[0];
+  const red = o.symbols.filter((s) => s.day_news === 2).length;
+  const k = (lbl, val, sub, cls = "") => `<div class="kpi"><div class="lbl">${lbl}</div><div class="val num ${cls}">${val}</div><div class="sub">${sub}</div></div>`;
+  setHTML($("#dk-k"), [
+    k("Paper balance", m0(f.balance), `${money(f.net || 0)} (${(f.net_pct || 0).toFixed(2)}%) since start`, (f.net || 0) >= 0 ? "" : "down"),
+    k("Today", money(td.net), `${td.trades} trades · ${td.wins} won`, td.net >= 0 ? "up" : "down"),
+    k("Win rate", `${Math.round(f.win_rate || 0)}%`, `${f.wins || 0} W · ${f.losses || 0} L · ${(f.R || 0) >= 0 ? "+" : ""}${(f.R || 0).toFixed(1)}R`),
+    k("Daily loss used", dd ? `${dd.today_loss_pct.toFixed(2)}%` : "–", dd ? `of ${dd.daily_limit_pct}% · max DD ${dd.max_dd_pct.toFixed(2)}%` : "", dd && dd.today_loss_pct >= 2.5 ? "down" : ""),
+    k("Live setups", live.length, `${live.filter((s) => s.dir === 1).length} buy · ${live.filter((s) => s.dir !== 1).length} sell · ${done.length} finished`),
+    k("Open trades", tr ? tr.open.length : "–", tr && tr.open.length ? money(tr.open.reduce((x, p) => x + (p.profit || 0), 0)) : "paper", ""),
+    k("Next news", nx ? until(nx.t, now).replace(/^in /, "") : "–", nx ? `${nx.imp === 2 ? "🔴" : "🟠"} ${esc(nx.cur)} ${esc(nx.name)}` : "none in 24 h"),
+    k("Red-news pairs", red, `no trade today · ${o.symbols.length - red} tradable`, red ? "down" : ""),
+  ].join(""));
+  setHTML($("#dk-live"), live.length ? live.map((s) => deskSetup(s, now)).join("") : `<div class="empty">No live setup right now – waiting for a 4H sweep (07:30 / 11:30 / 15:30 / 19:30 IST).</div>`);
+  setHTML($("#dk-done"), done.length ? done.map((s) => { const r = resultOf(s); return `<a class="dd-r" href="#/s/${encodeURIComponent(s.symbol)}"><b>${esc(s.symbol)}</b><span class="tag ${s.dir === 1 ? "bull" : "bear"}">${s.dir === 1 ? "BUY" : "SELL"}</span><span class="rs ${r.k}">${r.lbl}</span><span class="small">${esc(r.t.replace(/^(INVALID|Cancelled):\s*/i, ""))}</span></a>`; }).join("") : `<div class="small">None yet.</div>`);
+  const rank = (s) => (s.positions?.length ? 1e4 : 0) + (liveSetup(s) ? 1e3 + s.step : 0) + (finished(s) ? 100 : 0) - (s.day_news === 2 ? 1e5 : 0);
+  keepScroll($("#dk-pairs"), deskPairs([...o.symbols].sort((x, y) => rank(y) - rank(x) || x.symbol.localeCompare(y.symbol)), now));
+  setHTML($("#dk-news"), deskNews(o));
+  $("#dk-clock").textContent = `${fmtIST(now, true)} IST · ${a ? (a.demo ? "DEMO " : "") + "equity $" + a.equity.toLocaleString("en-US", { maximumFractionDigits: 0 }) : ""}`;
+  if (tr) {
+    setHTML($("#dk-open"), tr.open.length ? liveTrades(tr.open) : `<div class="panel"><h3>Live trades</h3><div class="small">No open paper trade.</div></div>`);
+    setHTML($("#dk-acct"), `<div class="phero">
+        <div class="ph-top"><div><div class="lbl">Paper account · start ${m0(f.start)}</div><div class="ph-bal num">${m0(f.balance)}</div>
+          <div class="ph-sub">PF ${f.pf == null ? "–" : f.pf.toFixed(2)} · avg win ${money(f.avg_win || 0)} · avg loss ${money(f.avg_loss || 0)} · comm ${money(f.commission || 0)}</div></div>
+          <div class="ph-today ${td.net >= 0 ? "up" : "down"}"><span>Today</span><b class="num">${money(td.net)}</b><small>${td.trades} trades</small></div></div>
+        ${curveSVG(f.curve || [], f.start || 0)}</div>
+      ${(f.days || []).length ? `<div class="panel section"><h3>Daily P/L</h3>${dayBars(f.days)}</div>` : ""}
+      ${ddPanel(dd)}`);
+    setHTML($("#dk-today"), tr.closed.length ? `<div class="tlist">${tr.closed.map((t) => `
+        <div class="titem ${t.profit >= 0 ? "w" : "l"}"><div class="ti-l"><b>${esc(t.symbol)}</b><span class="tag ${t.side === "BUY" ? "bull" : "bear"}">${t.side}</span>
+          <span class="small num">${fmtIST(t.open_time)} → ${fmtIST(t.close_time)}</span></div>
+          <div class="ti-r"><span class="tag ${t.reason === "TP" ? "bull" : t.reason === "SL" ? "bear" : "idle"}">${t.reason}${t.R != null ? ` ${t.R >= 0 ? "+" : ""}${(+t.R).toFixed(1)}R` : ""}</span>
+          <b class="num ${t.profit >= 0 ? "up" : "down"}">${money(t.profit)}</b></div></div>`).join("")}</div>` : `<div class="small">No trade closed today.</div>`);
+  }
+}
+
+function showDesk(mine) {
+  $("#view").innerHTML = `<div class="page desk" id="dk">
+    <div class="dk-top"><h2>Command desk</h2><span class="spacer"></span><span class="clock num" id="dk-clock"></span></div>
+    <div class="kpis" id="dk-k">${"<div class='sk' style='height:78px'></div>".repeat(8)}</div>
+    <div class="dk-cols">
+      <section class="dk-c1">
+        <div class="panel"><h3><span class="ldot"></span>Live setups</h3><div class="dsus" id="dk-live"></div></div>
+        <div class="panel"><h3>Finished setups (24 h)</h3><div id="dk-done"></div></div>
+        <div class="panel"><h3>All pairs <span class="small">red news day = bottom, no trade</span></h3><div id="dk-pairs"></div></div>
+      </section>
+      <section class="dk-c2">
+        <div id="dk-open"></div>
+        <div id="dk-acct"><div class="sk" style="height:220px"></div></div>
+        <div class="panel"><h3>Today's trades</h3><div id="dk-today"></div></div>
+      </section>
+      <section class="dk-c3">
+        <div class="panel sticky"><h3>News · 24 h</h3><div id="dk-news"></div></div>
+      </section>
+    </div></div>`;
+  let tr = null;
+  if (state.overview) renderDesk(tr);
+  every(2000, async () => { await loadOverview(); if (mine()) renderDesk(tr); });
+  every(10000, async () => { try { tr = await api("/api/trades?days=1"); } catch (e) { return; } if (mine()) renderDesk(tr); });
+}
+
 // ---------- router ----------
 function route() {
   stopTimers();
@@ -638,9 +776,11 @@ function route() {
   window.scrollTo({ top: 0 });
   $("#view")._h = null; $("#view").onclick = null;   // new page: keepScroll must not skip its first paint
   const h = location.hash || "#/";
-  const nav = h.startsWith("#/trades") ? "trades" : h.startsWith("#/news") ? "news" : "dash";
+  const nav = h.startsWith("#/trades") ? "trades" : h.startsWith("#/news") ? "news" : h.startsWith("#/pairs") || !DESK ? "dash" : "desk";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.nav === nav && !h.startsWith("#/s/")));
+  document.body.classList.toggle("wide", DESK && (nav === "desk" || nav === "dash") && !h.startsWith("#/s/"));
   if (h.startsWith("#/s/")) return showDetail(decodeURIComponent(h.slice(4)));
+  if (nav === "desk") return showDesk(mine);
   if (nav === "trades") return showTrades(mine);
   if (nav === "news") {
     let first = true;
@@ -650,6 +790,11 @@ function route() {
   dashRendered = false;
   if (state.overview) renderDash(); else $("#view").innerHTML = skeleton();   // cached data first, live data replaces it
   every(2000, async () => { await loadOverview(); if (mine()) renderDash(); });
+}
+if (DESK) {   // laptop: Desk tab first, the card grid moves to #/pairs
+  const t = $("#tabs"), p = t.querySelector('[data-nav="dash"]');
+  p.setAttribute("href", "#/pairs");
+  p.insertAdjacentHTML("beforebegin", `<a href="#/" data-nav="desk"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>Desk</span></a>`);
 }
 window.addEventListener("hashchange", route);
 route();
