@@ -91,6 +91,23 @@ async function api(path) {
 function every(ms, fn) { fn(); timers.push(setInterval(fn, ms)); }
 let routeGen = 0;                                  // user 15 Dec: a late answer of the old page must not repaint the new page
 function stopTimers() { timers.forEach(clearInterval); timers = []; }
+// 20 Dec: system watch strip (live/health.py checks every 5 min): one line, tap = every part with its state
+function healthStrip(o) {
+  const el = $("#health"), h = o && o.health;
+  if (!el) return;
+  el.classList.toggle("hidden", !h);
+  if (!h) return;
+  const age = Math.max(0, o.now - h.t), old = age > 1200;
+  const bad = h.checks.filter((c) => c.s === "bad"), warn = h.checks.filter((c) => c.s === "warn");
+  const k = old || bad.length ? "bad" : warn.length ? "warn" : "ok";
+  const txt = old ? `Not checked since ${fmtIST(h.t)} – laptop off?` : bad.length ? `${bad.map((c) => c.n).join(", ")}: problem`
+    : warn.length ? `Running · look at ${warn.map((c) => c.n).join(", ")}` : `All systems OK${h.market ? "" : " · market closed"}`;
+  el.className = "hstrip " + k;
+  const html = `<span class="hd"></span><b>${esc(txt)}</b><span class="small">checked ${fmtIST(h.t)} IST</span>`;
+  const rows = h.checks.map((c) => `<li class="${c.s}"><span class="hd"></span><b>${esc(c.n)}</b><span>${esc(c.d)}</span></li>`).join("");
+  if (el.dataset.h !== html + rows) { el.dataset.h = html + rows; el.querySelector("summary").innerHTML = html; el.querySelector("ul").innerHTML = rows; }
+}
+
 function banner(msg) { const b = $("#banner"); b.textContent = msg || ""; b.classList.toggle("hidden", !msg); }
 
 // opening screen: stays for its animation, then leaves as soon as data is on screen (max 6 s)
@@ -114,6 +131,7 @@ async function loadOverview() {
     state.overview = await api("/api/overview");
     if (!REMOTE) try { localStorage.setItem("smc_ov", JSON.stringify(state.overview)); } catch (e) { /* quota */ }
     hideSplash();
+    healthStrip(state.overview);
     let age = state.overview.mt5_age;
     if (REMOTE) {
       const old = state.overview.now - state.overview.snap_ts;
@@ -143,7 +161,7 @@ function flashClass(sym, bid) {
 function setupInfo(s) {
   const bull = s.dir === 1;
   if (s.stale) return { cls: "idle", tag: `<span class="tag warn">EA OFF</span>` };
-  if (!s.active) return { cls: "idle", tag: `<span class="tag idle">WAITING</span>` };
+  if (!s.active) return { cls: "idle", tag: `<span class="tag idle">${s.closed ? "CLOSED" : "WAITING"}</span>` };
   if (s.step >= 5) { const r = resultOf(s); return { cls: "idle fin", tag: `<span class="rs ${r.k}">${r.lbl}</span>` }; }   // user 16 Dec: finished ≠ live
   return { cls: "live", tag: `<span class="tag ${bull ? "bull" : "bear"}"><span class="live"></span>${bull ? "BULLISH" : "BEARISH"}</span>` };
 }
@@ -669,7 +687,7 @@ function deskPairs(list, now) {
     if (s.stale) st = `<span class="tag warn">EA OFF</span>`;
     else if (liveSetup(s)) st = `<span class="tag ${s.dir === 1 ? "bull" : "bear"}">${s.dir === 1 ? "BUY" : "SELL"} · step ${Math.min(s.step, 4) + 1}/4</span>`;
     else if (finished(s)) { const r = resultOf(s); st = `<span class="rs ${r.k}">${r.lbl}</span>`; }
-    else st = `<span class="small">waiting</span>`;
+    else st = `<span class="small">${s.closed ? "market closed" : "waiting"}</span>`;
     const pos = (s.positions || [])[0];
     return `<tr data-sym="${esc(s.symbol)}" class="${s.day_news === 2 ? "redday" : ""}"><td><a href="#/s/${encodeURIComponent(s.symbol)}"><b>${esc(s.symbol)}</b></a></td>
       <td class="r num">${px(s.bid, s.digits)}</td><td class="r">${chgHTML(s)}</td><td class="r num small">${s.spread ?? "–"}</td>

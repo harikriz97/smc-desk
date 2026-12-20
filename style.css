@@ -665,3 +665,18 @@ body.wide #view > .page:not(.desk) { padding: 20px 22px 40px; max-width: 2000px;
 
 /* laptop chart: fill the screen height – user 16 Dec */
 @media (min-width: 1001px) { .chartbox { height: max(520px, calc(100vh - 260px)); } }
+
+/* ============ system watch strip (20 Dec) ============ */
+.hstrip { margin: 12px 20px 0; border-radius: 12px; border: 1px solid var(--stroke); background: var(--glass); font-size: 12.5px; }
+.hstrip summary { display: flex; align-items: center; gap: 9px; padding: 8px 12px; cursor: pointer; list-style: none; }
+.hstrip summary::-webkit-details-marker { display: none; }
+.hstrip summary b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hstrip summary .small { margin-left: auto; white-space: nowrap; }
+.hstrip .hd { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.hstrip.warn summary .hd, .hstrip li.warn .hd { background: var(--orange); } .hstrip.bad summary .hd, .hstrip li.bad .hd { background: var(--red); }
+.hstrip li.off .hd { background: var(--faint); }
+.hstrip.bad { border-color: rgba(244, 63, 94, .45); background: var(--red-bg); }
+.hstrip ul { list-style: none; margin: 0; padding: 2px 12px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 4px 18px; }
+.hstrip li { display: grid; grid-template-columns: 8px 126px minmax(0, 1fr); align-items: baseline; gap: 9px; padding: 3px 0; color: var(--muted); }
+.hstrip li b { color: var(--text); font-weight: 500; } .hstrip li span:last-child { overflow-wrap: anywhere; }
+@media (max-width: 700px) { .hstrip { margin: 10px 12px 0; } .hstrip ul { grid-template-columns: minmax(0, 1fr); } }
